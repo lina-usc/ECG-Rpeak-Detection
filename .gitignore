@@ -7,3 +7,9 @@ colab-model.pt
 dataset-4sw-4stride-Baseline.rar
 dataset-4sw-4stride-CSBS.rar
 dataset-4sw-4stride-OIX.rar
+dataset-4sw-4stride-OIX-2.rar
+Test Baseline
+Test CSBS
+Test OIX
+Test PIX
+pipeline.py
