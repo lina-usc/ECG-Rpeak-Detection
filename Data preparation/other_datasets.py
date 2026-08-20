@@ -115,14 +115,14 @@ class MITBIHDataset:
 
 
 root = r"E:\Bradshaw_HRfiles\Rpeak pipeline 2\Other-Datasets\MIT-BIH\mit-bih-arrhythmia-database-1.0.0"
-# MITBIH = MITBIHDataset(data_dir=root, fs=360)
-# MITBIH_360Hz, MITBIH_rpeaks360, MITBIH_filt, MITBIH_rpeaks_filt = MITBIH.load_record()
+MITBIH = MITBIHDataset(data_dir=root, fs=360)
+MITBIH_360Hz, MITBIH_rpeaks360, MITBIH_filt, MITBIH_rpeaks_filt = MITBIH.load_record()
 
 
-# np.save(r"Other-Datasets\MIT-BIH\MITBIH_360Hz.npy", MITBIH_360Hz)
-# np.save(r"Other-Datasets\MIT-BIH\MITBIH_rpeaks360.npy", MITBIH_rpeaks360)
-# np.save(r"Other-Datasets\MIT-BIH\MITBIH_filt.npy", MITBIH_filt)
-# np.save(r"Other-Datasets\MIT-BIH\MITBIH_rpeaks_filt.npy", MITBIH_rpeaks_filt)
+np.save(r"Other-Datasets\MIT-BIH\MITBIH_360Hz.npy", MITBIH_360Hz)
+np.save(r"Other-Datasets\MIT-BIH\MITBIH_rpeaks360.npy", MITBIH_rpeaks360)
+np.save(r"Other-Datasets\MIT-BIH\MITBIH_filt.npy", MITBIH_filt)
+np.save(r"Other-Datasets\MIT-BIH\MITBIH_rpeaks_filt.npy", MITBIH_rpeaks_filt)
 
 
 
