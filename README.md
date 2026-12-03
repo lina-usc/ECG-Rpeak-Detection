@@ -5,7 +5,6 @@
 
 This repository provides a PyTorch-based deep learning framework for automatic R-peak detection in electrocardiogram (ECG) signals. The proposed architecture integrates a one-dimensional adaptation of [Omni-Dimensional Dynamic Convolution (ODConv)](https://arxiv.org/abs/2209.07947) into a U-Net architecture to improve temporal feature extraction and R-peak localization.
 
-The framework is particularly designed for ECG signals collected from infants and toddlers during naturalistic behavioral experiments.
 
 ## Model Architecture
 
