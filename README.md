@@ -66,6 +66,3 @@ The ODConv1D module implemented in this repository is a one-dimensional adaptati
 This project is developed as part of ECG signal processing and deep learning research at the [LINA Lab](https://github.com/lina-usc), University of South Carolina.
 
 
-## Acknowledgments
-
-This project is developed as part of ECG signal processing research at the LINA Lab, University of South Carolina.
