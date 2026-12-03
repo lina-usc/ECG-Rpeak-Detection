@@ -61,8 +61,3 @@ The ODConv1D module implemented in this repository is a one-dimensional adaptati
 
 - Li, C., Zhou, A., & Yao, A. (2022). [Omni-Dimensional Dynamic Convolution](https://arxiv.org/abs/2209.07947). International Conference on Learning Representations (ICLR).
 
-## Acknowledgments
-
-This project is developed as part of ECG signal processing and deep learning research at the [LINA Lab](https://github.com/lina-usc), University of South Carolina.
-
-
