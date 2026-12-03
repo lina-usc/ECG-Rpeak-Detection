@@ -53,18 +53,7 @@ Install the required dependencies:
 pip install -r requirements.txt
 ```
 
-## Usage
 
-1. Prepare the ECG signals and corresponding reference R-peak annotations.
-2. Configure the dataset paths, model hyperparameters, and execution settings in `pipeline.py`.
-3. Enable the training section to train the model, or provide a trained model checkpoint (`model.pt`) for inference.
-4. Configure the computing device according to your hardware.
-
-Run the pipeline:
-
-```bash
-python pipeline.py
-```
 
 ## References
 
