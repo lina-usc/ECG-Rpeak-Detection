@@ -225,16 +225,33 @@ n = len(dp.all_subjects)
 
 
 
-train_end = int(0.7 * n)
-valid_end = int(0.85 * n)
-
-train_sbj = dp.all_subjects[:train_end]
-valid_sbj = dp.all_subjects[train_end:valid_end]
-test_sbj  = dp.all_subjects[valid_end:]
 
 train_sbj, temp_sbj = train_test_split( dp.all_subjects, test_size=0.3, random_state=42, shuffle=True)
 valid_sbj, test_sbj = train_test_split( temp_sbj, test_size=0.5, random_state=42, shuffle=True)
 
+
+################################################# ######################### 
+# train_sbj= np.load(r"dataset\train_sbj_pts.npy", allow_pickle=True)
+# valid_sbj= np.load(r"dataset\valid_sbj_pts.npy", allow_pickle=True)
+# test_sbj= np.load(r"dataset\test_sbj_pts.npy", allow_pickle=True)
+
+
+# x_train, y_train, real_target_train= dp.create_dataset(train_sbj)
+# np.save(r"dataset\x_train_pts.npy", x_train)
+# np.save(r"dataset\y_train_pts.npy", y_train)
+# np.save(r"dataset\real_target_train_pts.npy", real_target_train)
+
+# x_valid, y_valid, real_target_valid= dp.create_dataset(valid_sbj)
+# np.save(r"dataset\x_valid_pts.npy", x_valid)
+# np.save(r"dataset\y_valid_pts.npy", y_valid)
+# np.save(r"dataset\real_target_valid_pts.npy", real_target_valid)
+
+# x_test, y_test, real_target_test= dp.create_dataset(test_sbj)
+# np.save(r"dataset\x_test_pts.npy", x_test)
+# np.save(r"dataset\y_test_pts.npy", y_test)
+# np.save(r"dataset\real_target_test_pts.npy", real_target_test)
+# x_test, y_test, real_target_test= dp.create_complete_sbj_dataset(test_sbj)
+########################################################################## 
 
 print(len(train_sbj), len(valid_sbj),len(test_sbj))
 x_train, y_train, real_target_train= dp.create_dataset(train_sbj)
@@ -253,17 +270,3 @@ np.save(r"dataset\x_test.npy", x_test)
 np.save(r"dataset\y_test.npy", y_test)
 np.save(r"dataset\real_target_test.npy", real_target_test)
 
-# trainds = np.load("E:/Bradshaw_HRfiles/R-Peak Detection Pipeline/dataset/x_train.npy", allow_pickle=True)
-# plt.plot(trainds[0])
-# plt.show()
-
-# xd= np.load("E:/Bradshaw_HRfiles/R-Peak Detection Pipeline/dataset/x_train.npy", allow_pickle=True)
-# td= np.load("E:/Bradshaw_HRfiles/R-Peak Detection Pipeline/dataset/y_train.npy", allow_pickle=True)
-
-# std = xd[0].std()
-# if std > 1e-8:
-#     input = (xd[0] - xd[0].mean()) / std
-
-# plt.plot(input)
-# plt.plot(td[0])
-# plt.show()
