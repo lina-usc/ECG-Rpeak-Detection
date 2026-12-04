@@ -466,3 +466,32 @@ def test(bf=8,ks=7,kn=1,min_channel=0):
     print("==============================================================")
 
 
+
+
+#=======================================
+# test() 
+
+
+# model_dict= {"params":[
+             
+#               {"bf":16, "ks":7, "kn":4},
+             
+#                       ]
+#              }
+
+
+# # model_dict= {"params":[
+# #                        {"bf":32, "ks":21, "kn":2, "min_channel":64},
+# #                       ]
+# #              }
+# if __name__ == "__main__":
+#     if torch.cuda.is_available():
+#         print("CUDA is available. Using GPU.")
+#         for params in model_dict["params"]:
+#             test(**params)
+
+#         #test(bf=32, ks=21, kn=8)
+#     else:
+#         print("GPU not available!")
+#         for params in model_dict["params"]:
+#             test(**params)
