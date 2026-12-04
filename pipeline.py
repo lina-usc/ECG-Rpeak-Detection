@@ -271,28 +271,7 @@ def predict_rpeaks(
     
     
     heatmap = heatmap.squeeze(1).cpu().numpy()         # [B, L]
-    
-    # sample=1
-    # candidates1 = np.where(heatmap[sample-1] > threshold)[0]
-    # candidates2 = np.where(heatmap[sample] > threshold)[0]   
-    # time22 = np.arange(heatmap.shape[1])
-    # newx= x.squeeze(1).cpu().numpy()         # [B, L]
-    # plt.figure(figsize=(12,5))
-    # plt.subplot(1, 2, 1)
-    # plt.plot(time22, heatmap[sample-1,:])
-    # plt.plot(time22, newx[sample-1,:])
-    # plt.plot(time22[candidates1], heatmap[sample-1][candidates1],'.r')
-    # plt.title("Sample " + str(sample-1))
-    # plt.legend(["Heatmap", "ECG"])
-    # plt.subplot(1, 2, 2)
-    # plt.plot(time22, heatmap[sample,:])
-    # plt.plot(time22, newx[sample,:])
-    # plt.plot(time22[candidates2], heatmap[sample][candidates2],'.r')
-    # plt.title("Sample " + str(sample))
-    # plt.legend(["Heatmap", "ECG"])
-    # plt.show()
-    
-    
+      
     results = []
     for prob in heatmap:
         candidates = np.where(prob > threshold)[0]
@@ -404,13 +383,7 @@ if __name__ == "__main__":
     val_loader = DataLoader(valset, batch_size=32, shuffle=False, collate_fn=ecg_collate_fn,)
     test_loader = DataLoader(testset, batch_size=128, shuffle=False, collate_fn=ecg_collate_fn,)
 
-    # e= iter(train_loader)
-    # input, targets, real_targets = next(e)
-    # plt.figure(figsize=(12, 6))
-    # plt.plot(input[3])
-    # plt.plot(input[4])
-    # plt.show()
-
+   
     device = "cuda" if torch.cuda.is_available() else "cpu"
     
     loss_fn = CombinedLoss(mse_weight=1.0, bce_weight=1.0).to(device)
@@ -429,100 +402,67 @@ if __name__ == "__main__":
 
 
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-loaded_model = torch.load( "model.pt", map_location=device, weights_only=False)
-loaded_model.to(device)
-loaded_model.eval()
-e= iter(test_loader)
-input, targets, real_targets = next(e)
-print(input.shape, targets.shape, len(real_targets))
+def test(bf=8,ks=7,kn=1,min_channel=0):
+
+    model_name= f"model-{bf}-{ks}-{kn}-WMSE"
+
+    test_root= "model-16-7-4.pt"
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    loaded_model = torch.load("model-16-7-4.pt", map_location=device, weights_only=False)
+    print("model loaded")
+    loaded_model.to(device)
+    loaded_model.eval()
+
+    precision = []
+    recall = []
+    f1 = []
+    TP, FP, FN = [], [], []
+    Mae_samples, Mae_ms, Der, Percentile_95_abs_error_ms =[], [],[],[]
+
+    for batch_idx, (input, targets, real_targets) in enumerate(test_loader):
+
+        for threshold in [ 0.6]:
+            #print(f"Threshold: {threshold}")
+            rpeaks= predict_rpeaks(loaded_model, input.unsqueeze(1).to("cuda"), threshold=threshold, min_dist=72, device="cuda")
+            result = compute_metrics( rpeaks,  true_peaks=real_targets,  tolerance=5, model=loaded_model, x=input.unsqueeze(1).to("cuda") )
+            precision.append(result['precision'])
+            recall.append(result['recall'])
+            f1.append(result['f1'])
+            TP.append(result['TP'])
+            FP.append(result['FP'])
+            FN.append(result['FN'])
+
+            absolute_errors_sample = result['temporal_err']
+
+            mae_samples = float(np.mean(absolute_errors_sample)) # MAE sample
+            mae_ms = mae_samples *1000 /250
+            der = (int(result['FP'])+ int(result['FN']) )/ (int(result['TP'])+ int(result['FN'])) *100
+
+            absolute_errors_ms = np.array(absolute_errors_sample)  * 1000 /250
+            percentile_95_abs_error_ms = float(np.percentile(absolute_errors_ms, 95))
+            Percentile_95_abs_error_ms.append(percentile_95_abs_error_ms)
+            Mae_samples.append(mae_samples)
 
 
-precision = []
-recall = []
-f1 = []
-for threshold in [ 0.9]:
-    print(f"Threshold: {threshold}")
-    rpeaks= predict_rpeaks(loaded_model, input.unsqueeze(1).to("cuda"), threshold=threshold, min_dist=72, device="cuda")
-    result = compute_metrics( rpeaks,  true_peaks=real_targets,  tolerance=1 )
-    precision.append(result['precision'])
-    recall.append(result['recall'])
-    f1.append(result['f1'])
-    
-    
-    absolute_errors_sample = result['temporal_err']
-
-    mae_samples = float(np.mean(absolute_errors_sample)) # MAE sample
-    mae_ms = mae_samples *1000 /250
-    der = (int(result['FP'])+ int(result['FN']) )/ (int(result['TP'])+ result['FN']) *100
-
-    absolute_errors_ms = np.array(absolute_errors_sample)  * 1000 /250
-    #print(absolute_errors_sample)
-    percentile_95_abs_error_ms = float(np.percentile(absolute_errors_ms, 95))
-
-    print(f"Mean Absolute Error Samples: {mae_samples}")
-    print(f"Detection Error Rate: {der}")
-    print(f"Mean Absolute Error MS:{mae_ms}")
-
-    #95% of the correctly matched R-peaks were localized within x ms of the reference R-peaks.
-    print(f"percentile_95_abs_error_ms: {percentile_95_abs_error_ms}")  
-
-    print(f"Precision: {result['precision']:.4f}, Recall: {result['recall']:.4f}, F1-score: {result['f1']:.4f}")
-
-    cm = np.array([ [result['TP'], result['FN']], [result['FP'], 0]  ]) # TN is undefined, so put 0 or leave as NaN    
-    disp = ConfusionMatrixDisplay( confusion_matrix=cm, display_labels=["Peak", "No Peak"]  )
-    disp.plot(cmap="Blues", values_format="d")
-    plt.show()
+            ##### When the model successfully detects an R-peak, how accurately does it locate that peak in time?
+            Mae_ms.append(mae_ms)
+            ##### How often does the detector make detection mistakes—either missing a real R-peak or detecting a false R-peak?
+            Der.append(der)
 
 
+    print(f"Result of model: {model_name}")
+    print(f"TP: {np.sum(TP)}, FP: {np.sum(FP)}, FN: {np.sum(FN)}")
+    stp, sfp, sfn = np.sum(TP), np.sum(FP), np.sum(FN)
+    print(f"Precision-avg:  {stp/(stp+sfp)} ")
+    print(f"Recall-avg:  {stp/(stp+sfn)}")
+    print(f"F1-avg:  {2*stp/(2*stp+sfp+sfn)}")
 
-# order = np.argsort(recall)
 
-# recall_sorted = np.array(recall)[order]
-# precision_sorted = np.array(precision)[order]
+    print(f"Der: {(sfp+sfn) / (stp+sfn)*100}")
+    print(f"Mean Absolute Error MS:{np.mean(Mae_ms)}")
+    print(f"percentile_95_abs_error_ms: {np.mean(Percentile_95_abs_error_ms)}")
 
-# auc_pr = auc(recall_sorted, precision_sorted)
-# print("PR AUC =", auc_pr)
-# auc_pr = np.trapezoid(
-#     precision_sorted,
-#     recall_sorted
-# )
-# plt.plot(recall_sorted, precision_sorted, marker='o')
-# plt.xlabel('Recall')    
-# plt.ylabel('Precision')
-# plt.title('Precision-Recall Curve')
-# plt.show()
-
-cm = np.array([
-    [result['TP'], result['FN']],
-    [result['FP'], 0]   # TN is undefined, so put 0 or leave as NaN
-])
-
-disp = ConfusionMatrixDisplay(
-    confusion_matrix=cm,
-    display_labels=["Peak", "No Peak"]
-)
-
-disp.plot(cmap="Blues", values_format="d")
-plt.show()
-
-sample=5
-time = np.arange(len(input[sample])) # / 250.0  # Assuming a sampling rate of 250 Hz
-normalized_input = (input[sample] - input[sample].mean()) / input[sample].std()
-plt.figure(figsize=(14, 4))
-plt.plot(time, normalized_input, label="ECG")
-plt.scatter( time[rpeaks[sample]], normalized_input[rpeaks[sample]], color="red", label="Predicted R-peaks")
-plt.show()
-plt.figure(figsize=(12, 6))
-plt.subplot(2, 1, 1)
-plt.plot(targets[sample])
-plt.legend(["Gaussian Target"])
-plt.show()
-#plt.scatter(targets[10], [1] * len(targets[10]), c='red', s=50, label='Predicted R-peaks')
-plt.subplot(2, 1, 2)
-plt.plot(input[sample])
-plt.scatter(time[real_targets[sample]], normalized_input[real_targets[sample]], c='red', s=50, label='Predicted R-peaks')
-plt.legend(["Real ECG Signal"])
-plt.show()
+    print("==============================================================")
+    print("==============================================================")
 
 
