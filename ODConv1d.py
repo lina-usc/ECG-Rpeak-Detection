@@ -1,14 +1,3 @@
-from __future__ import annotations
-
-import math
-from typing import Callable
-
-import numpy as np
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-
-
 
 #  Attention1d  —  four-head shared encoder
 # ════════════════════════════════════════════════════════════════════════════
@@ -43,7 +32,7 @@ class Attention1d(nn.Module):
         groups:      int   = 1,
         reduction:   float = 0.0625,
         kernel_num:  int   = 4,
-        min_channel: int   = 16,
+        min_channel: int   = 32,
     ) -> None:
         super().__init__()
 
@@ -55,7 +44,8 @@ class Attention1d(nn.Module):
         # ── Shared encoder ───────────────────────────────────────────────────
         self.avgpool = nn.AdaptiveAvgPool1d(1)
         self.fc      = nn.Conv1d(in_planes, attention_channel, kernel_size=1, bias=False)
-        self.bn      = nn.BatchNorm1d(attention_channel)
+        #self.bn      = nn.BatchNorm1d(attention_channel)
+        self.bn      = nn.GroupNorm( num_groups=1, num_channels=attention_channel)
         self.relu    = nn.ReLU(inplace=True)
 
         # ── Head 1: channel attention ────────────────────────────────────────
@@ -201,7 +191,7 @@ class ODConv1d(nn.Module):
 
         self.attention = Attention1d(
             in_planes, out_planes, kernel_size,
-            groups=groups, reduction=reduction, kernel_num=kernel_num,
+            groups=groups, reduction=reduction, kernel_num=kernel_num
         )
 
         # FIX 1: weight shape uses in_planes // groups, not hardcoded 1
@@ -359,6 +349,7 @@ class ODConvBlock(nn.Module):
         kernel_size: int   = 9,
         kernel_num:  int   = 4,
         reduction:   float = 0.0625,
+        dropout = 0.05,
     ) -> None:
         super().__init__()
         pad = kernel_size // 2   # same-padding
@@ -367,19 +358,61 @@ class ODConvBlock(nn.Module):
             # conv1: handles any in_ch — FIX 1-4 make this work for in_ch > 1
             ODConv1d(in_ch,  out_ch, kernel_size,
                      padding=pad, kernel_num=kernel_num, reduction=reduction),
+
             nn.BatchNorm1d(out_ch),
             nn.ReLU(inplace=True),
 
             # conv2: out_ch is always > 1 in practice — all four heads active
             ODConv1d(out_ch, out_ch, kernel_size,
                      padding=pad, kernel_num=kernel_num, reduction=reduction),
+
             nn.BatchNorm1d(out_ch),
-            nn.ReLU(inplace=True),
-        )
+            nn.ReLU(inplace=True),)
+
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.block(x)
 
+
+class ConvBlock(nn.Module):
+    """
+    Ordinary Conv1d block.
+    Used ONLY in decoder.
+    """
+
+    def __init__(
+        self,
+        in_ch: int,
+        out_ch: int,
+        kernel_size: int = 9,
+    ):
+        super().__init__()
+
+        pad = kernel_size // 2
+
+        self.block = nn.Sequential(
+
+            nn.Conv1d(
+                in_ch,
+                out_ch,
+                kernel_size=kernel_size,
+                padding=pad,
+            ),
+            nn.BatchNorm1d(out_ch),
+            nn.ReLU(inplace=True),
+
+            nn.Conv1d(
+                out_ch,
+                out_ch,
+                kernel_size=kernel_size,
+                padding=pad,
+            ),
+            nn.BatchNorm1d(out_ch),
+            nn.ReLU(inplace=True),
+        )
+
+    def forward(self, x):
+        return self.block(x)
 
 class UpBlock(nn.Module):
     """
@@ -402,19 +435,35 @@ class UpBlock(nn.Module):
         kernel_size: int   = 9,
         kernel_num:  int   = 4,
         reduction:   float = 0.0625,
+        dropout:     float = 0.05,
     ) -> None:
         super().__init__()
         # ConvTranspose: doubles L, halves channels
-        self.up   = nn.ConvTranspose1d(in_ch, out_ch, kernel_size=2, stride=2)
-        # After concat: channels = out_ch (up) + out_ch (skip) = in_ch
-        self.conv = ODConvBlock(in_ch, out_ch, kernel_size, kernel_num, reduction)
+        #self.up   = nn.ConvTranspose1d(in_ch, out_ch, kernel_size=2, stride=2)
+        self.reduce = nn.Conv1d( in_ch,  out_ch, kernel_size=1)
 
+
+        # After concat: channels = out_ch (up) + out_ch (skip) = in_ch
+        #self.conv = ODConvBlock(2* out_ch, out_ch, kernel_size, kernel_num, reduction)
+        self.conv =         self.conv = ConvBlock(
+            in_ch=2 * out_ch,
+            out_ch=out_ch,
+            kernel_size=kernel_size,
+        )
+
+        self.dropout = nn.Dropout(dropout)
     def forward(self, x: torch.Tensor, skip: torch.Tensor) -> torch.Tensor:
-        x = self.up(x)                                   # [B, out_ch, L*2]
+
+        #x = self.up(x)                                   # [B, out_ch, L*2]
+        x = F.interpolate( x, size=skip.size(-1),  mode="linear",  align_corners=False )
+        x = self.reduce(x)
+
         if x.size(-1) != skip.size(-1):                  # odd-length guard
             x = F.pad(x, (0, skip.size(-1) - x.size(-1)))
         x = torch.cat([skip, x], dim=1)                 # [B, in_ch, L*2]
-        return self.conv(x)                              # [B, out_ch, L*2]
+        x = self.conv(x)                              # [B, out_ch, L*2]
+        x = self.dropout(x)
+        return x    #self.conv(x)                           # [B, out_ch, L*2]
 
 
 
@@ -481,22 +530,36 @@ class ECGUNet(nn.Module):
 
         # ── Encoder: both conv layers in each block are ODConv1d ─────────────
         self.enc1 = ODConvBlock(in_channels, f,   kernel_size, kernel_num, reduction)
-        self.enc2 = ODConvBlock(f,           f*2, kernel_size, kernel_num, reduction)
-        self.enc3 = ODConvBlock(f*2,         f*4, kernel_size, kernel_num, reduction)
+        #self.enc2 = ODConvBlock(f,           f*2, kernel_size, kernel_num, reduction)
+        self.enc2 = nn.Sequential(
+                        ODConvBlock(f, f*2, kernel_size, kernel_num, reduction),
+                        nn.Dropout(0.05) )
+        #self.enc3 = ODConvBlock(f*2,         f*4, kernel_size, kernel_num, reduction)
+        self.enc3 = nn.Sequential(
+                                ODConvBlock(f*2, f*4, kernel_size, kernel_num, reduction),
+                                nn.Dropout(0.05) )
         self.pool = nn.MaxPool1d(kernel_size=2, stride=2)
 
         # ── Bottleneck: ODConvBlock with C_in > 1, all four heads active ─────
-        self.bottleneck = ODConvBlock(f*4, f*8, kernel_size, kernel_num, reduction)
+        #self.bottleneck = ODConvBlock(f*4, f*8, kernel_size, kernel_num, reduction)
+        self.bottleneck =nn.Sequential(
+                    ODConvBlock(  f * 4,   f * 8,   kernel_size,  kernel_num,  reduction),
+                    nn.Dropout(p=0.25)
+                    )
+
+        #ODConvBlock(f*2, f*4, kernel_size, kernel_num, reduction)
 
         # ── Decoder: ODConvBlock in each UpBlock, all four heads active ──────
-        self.up1 = UpBlock(f*8, f*4, kernel_size, kernel_num, reduction)
-        self.up2 = UpBlock(f*4, f*2, kernel_size, kernel_num, reduction)
-        self.up3 = UpBlock(f*2, f,   kernel_size, kernel_num, reduction)
+        self.up1 = UpBlock(f*8, f*4, kernel_size, kernel_num, reduction, dropout=0.05)
+        self.up2 = UpBlock(f*4, f*2, kernel_size, kernel_num, reduction, dropout=0.0)
+        self.up3 = UpBlock(f*2, f,   kernel_size, kernel_num, reduction, dropout=0.0)
 
         # ── Head: plain 1×1 conv — final channel projection ─────────────────
         self.head = nn.Conv1d(f, out_channels, kernel_size=1)
-        nn.init.kaiming_normal_(self.head.weight, mode="fan_out", nonlinearity="relu")
-        nn.init.constant_(self.head.bias, 0.0)
+        # nn.init.xavier_uniform_(self.head.weight)
+        # nn.init.zeros_(self.head.bias)
+        # nn.init.kaiming_normal_(self.head.weight, mode="fan_out", nonlinearity="relu")
+        # nn.init.constant_(self.head.bias, 0.0)
 
     def update_temperature(self, temperature: float) -> None:
         """Propagate temperature to every ODConv1d in the network."""
@@ -512,8 +575,8 @@ class ECGUNet(nn.Module):
             raw logits [B, out_channels, L]
             apply torch.sigmoid() to get probabilities
         """
-        
-        
+
+
         if x.dim() != 3:
             raise ValueError(f"Expected [B, 1, L], got {tuple(x.shape)}.")
         if x.size(1) != 1:
@@ -522,10 +585,11 @@ class ECGUNet(nn.Module):
         # ── Encoder ──────────────────────────────────────────────────────────
         s1   = self.enc1(x)                   # [B,  f,   L]
         s2   = self.enc2(self.pool(s1))        # [B,  f*2, L/2]
-        s3   = self.enc3(self.pool(s2))        # [B,  f*4, L/4]
+        s3   = self.enc3(self.pool(s2))        # [B,  f*4, L/4]``
 
         # ── Bottleneck ───────────────────────────────────────────────────────
         neck = self.bottleneck(self.pool(s3))  # [B,  f*8, L/8]
+        #neck = self.bottleneck(self.pool(s2))  # [B,  f*8, L/8]
 
         # ── Decoder ──────────────────────────────────────────────────────────
         d1   = self.up1(neck, s3)              # [B,  f*4, L/4]
@@ -534,6 +598,5 @@ class ECGUNet(nn.Module):
 
         # ── Head ─────────────────────────────────────────────────────────────
         return self.head(d3)                   # [B,  out_channels, L]
-    
-    
-    
+
+
